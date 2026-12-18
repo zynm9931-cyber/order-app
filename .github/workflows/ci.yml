@@ -48,7 +48,7 @@ jobs:
 
       - name: Build backend (download dependencies first)
         working-directory: backend
-        run: mvn -B -DskipTests package
+        run: mvn -B -DskipTests compile
 
       - name: Start backend
         working-directory: backend
