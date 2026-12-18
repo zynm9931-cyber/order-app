@@ -1,27 +1,41 @@
-# Report
+# التقرير
 
-Student ID: 202410655
+رقم الطالب: 202410655
 
-I tested two levels, unit and API, as agreed with the instructor (UI tests were not required for this project).
+اخترت مستويين فقط من الاختبارات، وهما اختبارات الوحدة (Unit) واختبارات الـ API، حسب ما اتفقنا عليه مع الدكتورة. لم أكتب اختبارات واجهة المستخدم (UI).
 
-## 1. Which defect did you find first, and which test exposed it? What was the fix?
+## 1. ما أول عيب وجدته، وأي اختبار كشفه، وما الإصلاح؟
 
-The first defect was in the discount rule of `OrderService.applyDiscount`. The README says the 10% discount applies only when the subtotal is greater than 100, but the original code also discounted a subtotal of exactly 100. The unit test `subtotalOfExactly100GetsNoDiscount` (4 x 25) failed because it expected a total of 100.0 and got 90.0. The fix was to use `subtotal > 100` instead of `subtotal >= 100`.
+أول عيب كان في قاعدة الخصم. يقول الـ README إن خصم 10% يُطبَّق فقط إذا كان المجموع **أكبر من** 100، لكن الكود كان يعطي الخصم أيضاً عندما يكون المجموع يساوي 100 بالضبط.
 
-The second defect was in the quantity check: a quantity of 0 was accepted and returned 201 instead of 400. The tests `zeroQuantityIsRejected` (unit) and `quantity of zero returns 400` (API) exposed it. The fix was to reject `quantity <= 0`.
+اختبار الوحدة الذي يستعمل 4 قطع بسعر 25 (المجموع 100 بالضبط) فشل. كان يتوقع 100.0 لكنه حصل على 90.0.
 
-## 2. Which level gave feedback fastest? Which was slowest? Give the times you saw.
+الإصلاح: غيّرت الشرط من `subtotal >= 100` إلى `subtotal > 100`.
 
-Unit tests were the fastest: about 27 seconds for the `unit-tests` job, because they only run Java with a mocked gateway. API tests were slower: about <<Y>> seconds for the `api-tests` job, because the job has to start Spring Boot, wait for port 8080, install the Playwright dependencies and then send real HTTP requests.
+العيب الثاني كان أن الكمية صفر كانت تُقبل. اختبار الوحدة الخاص بالكمية صفر، واختبار الـ API الخاص بالكمية صفر، كشفا هذا العيب. الإصلاح: صار الكود يرفض `quantity <= 0`.
 
-## 3. Why do the later tests run last, and what would happen to the pipeline time if the order were reversed?
+## 2. أي مستوى أعطى النتيجة أسرع، وأيها أبطأ؟
 
-The slower and more expensive tests run last. Unit tests are cheap and point at the exact method that is broken, so if they fail there is no reason to pay for starting the backend. With `needs: unit-tests`, a unit failure stops the API job immediately. If the order were reversed, every small logic mistake would still cost the full backend startup and HTTP run before we learn about it, so a failing pipeline would take much longer to report and would use more runner minutes.
+في التشغيل الأخضر، استغرقت اختبارات الوحدة **14 ثانية**، واستغرقت اختبارات الـ API **28 ثانية**، والـ pipeline كاملاً **57 ثانية**.
 
-## 4. What did you have to change in the tests so they could run on the pipeline?
+اختبارات الوحدة أسرع لأنها تشغّل كود Java فقط مع بوابة دفع وهمية. اختبارات الـ API أبطأ لأن التطبيق يجب أن يبدأ أولاً، ثم تُرسَل طلبات HTTP حقيقية.
 
-The tests use `baseURL: 'http://localhost:8080'` from `playwright.config.ts`, so no hard-coded machine addresses are inside the tests. On the pipeline I had to add steps that do not exist on my machine: set up Java 25 and Node, start the backend in the background with `nohup`, and a wait loop that calls `curl` on `http://localhost:8080/` until the app answers, because the tests would otherwise run before Spring Boot is ready. I also upload the Playwright report as an artifact when the API tests fail.
+## 3. لماذا تعمل الاختبارات الأبطأ في النهاية، وماذا يحدث لو عكسنا الترتيب؟
 
-## 5. One test that was flaky or failed for an unexpected reason. What caused it?
+الاختبارات الأبطأ تعمل أخيراً. اختبارات الوحدة رخيصة وتدل على الدالة المعطّلة بالضبط. وإذا فشلت، يتوقف الـ pipeline ولا يضيّع وقتاً في تشغيل الـ backend.
 
-The first run of the pipeline failed in `api-tests` at the step "Wait for backend" after about 2 minutes, even though the API tests never ran. The job log only showed Maven downloading metadata and plugins; there was no application error. The cause was that on a clean runner Maven had to download the Spring Boot plugin dependencies before the app could start, and my wait loop only waited 60 x 2 seconds = 120 seconds, so the step gave up before the backend was ready. On my machine everything was already cached, so I never saw this. I fixed it by adding a separate "Build backend" step (`mvn -B -DskipTests package`) that downloads the dependencies first, by increasing the wait to 120 x 2 seconds, and by printing the last 40 lines of the backend log instead of the first 20.
+لو عكسنا الترتيب، فحتى الخطأ الصغير في الكود سيكلّفنا أولاً تشغيل الـ backend كاملاً واختبارات HTTP. سيتأخر ظهور المشكلة ويزيد استهلاك وقت الـ runner.
+
+## 4. ماذا غيّرت حتى تعمل الاختبارات على الـ pipeline وليس على جهازي فقط؟
+
+- المنفذ 8080 كان مشغولاً على جهازي، فغيّرته إلى 8081. لكن الـ pipeline ينتظر 8080، فأرجعته إلى 8080 في ملف `application.properties` وفي ملف `playwright.config.ts`.
+- أضفت خطوات لم أكن أحتاجها على جهازي: تثبيت Java 25 وNode، وبناء الـ backend لتنزيل مكتبات Maven، وتشغيل الـ backend في الخلفية، وانتظاره حتى يرد على المنفذ 8080 قبل بدء الاختبارات.
+- يُرفع تقرير Playwright كملف (artifact) إذا فشلت اختبارات الـ API.
+
+## 5. اختبار فشل أو كان غير مستقر لسبب لم أتوقعه، وما السبب؟
+
+فشل job الـ `api-tests` ثلاث مرات، وفي كل مرة كان الفشل قبل أن يبدأ أي اختبار API:
+
+1. **خطوة Wait for backend:** حلقة الانتظار عندي كانت 120 ثانية فقط، لكن Maven احتاج وقتاً أطول لتنزيل المكتبات على جهاز نظيف. أضفت خطوة بناء ووقت انتظار أطول.
+2. **خطوة Build backend:** أعطى Maven Central الخطأ "429 Too Many Requests". هذا حد مؤقت وليس عيباً في الكود. استعملت `compile` بدل `package` لتنزيل أقل.
+3. **المنفذ الخاطئ (السبب الحقيقي):** السجل قال "Tomcat started on port 8081" بينما الـ pipeline كان ينتظر على 8080. كنت قد رفعت تغيير المنفذ المحلي بالخطأ. بعد أن أرجعته إلى 8080 نجح الـ job.
