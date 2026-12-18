@@ -46,21 +46,25 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Build backend (download dependencies first)
+        working-directory: backend
+        run: mvn -B -DskipTests package
+
       - name: Start backend
         working-directory: backend
         run: nohup mvn -B spring-boot:run > ../backend.log 2>&1 &
 
       - name: Wait for backend
         run: |
-          for i in $(seq 1 60); do
+          for i in $(seq 1 120); do
             if curl -sf http://localhost:8080/ > /dev/null; then
               echo "Backend is up"
               exit 0
             fi
             sleep 2
           done
-          echo "Backend did not start. First 20 lines of the log:"
-          head -n 20 backend.log
+          echo "Backend did not start. Last 40 lines of the log:"
+          tail -n 40 backend.log
           exit 1
 
       - name: Install e2e dependencies

@@ -12,7 +12,7 @@ The second defect was in the quantity check: a quantity of 0 was accepted and re
 
 ## 2. Which level gave feedback fastest? Which was slowest? Give the times you saw.
 
-Unit tests were the fastest: about <<X>> seconds for the `unit-tests` job, because they only run Java with a mocked gateway. API tests were slower: about <<Y>> seconds for the `api-tests` job, because the job has to start Spring Boot, wait for port 8080, install the Playwright dependencies and then send real HTTP requests.
+Unit tests were the fastest: about 27 seconds for the `unit-tests` job, because they only run Java with a mocked gateway. API tests were slower: about <<Y>> seconds for the `api-tests` job, because the job has to start Spring Boot, wait for port 8080, install the Playwright dependencies and then send real HTTP requests.
 
 ## 3. Why do the later tests run last, and what would happen to the pipeline time if the order were reversed?
 
@@ -24,4 +24,4 @@ The tests use `baseURL: 'http://localhost:8080'` from `playwright.config.ts`, so
 
 ## 5. One test that was flaky or failed for an unexpected reason. What caused it?
 
-<<Write here the one failure you really saw. Example of the kind of answer expected: the first pipeline run of `api-tests` failed at "Wait for backend" because the app had not started within the waiting time, so the tests ran against nothing. Replace this with your real case and the cause you found in the log.>>
+The first run of the pipeline failed in `api-tests` at the step "Wait for backend" after about 2 minutes, even though the API tests never ran. The job log only showed Maven downloading metadata and plugins; there was no application error. The cause was that on a clean runner Maven had to download the Spring Boot plugin dependencies before the app could start, and my wait loop only waited 60 x 2 seconds = 120 seconds, so the step gave up before the backend was ready. On my machine everything was already cached, so I never saw this. I fixed it by adding a separate "Build backend" step (`mvn -B -DskipTests package`) that downloads the dependencies first, by increasing the wait to 120 x 2 seconds, and by printing the last 40 lines of the backend log instead of the first 20.
